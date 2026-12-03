@@ -1,0 +1,16 @@
+# 数据目录与日志
+data/
+*.log
+wal.log
+
+# 编译产物
+/kv
+kv-linux
+*.exe
+*.test
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store

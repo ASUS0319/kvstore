@@ -1,54 +1,53 @@
 # kvstore
 
-A single-node, LSM-style key-value storage engine written in Go.
+一个用 Go 写的单机 LSM 风格键值存储引擎。
 
-Every write goes to a write-ahead log first, then into an in-memory table.
-On startup the WAL is replayed to rebuild state, so acknowledged writes
-survive a crash.
+每次写入先追加到预写日志（WAL），再更新内存表；启动时重放 WAL 重建状态。
+因此只要写入返回成功，即使进程被 `kill -9`，数据也不会丢。
 
-## Features
+## 特性
 
-- `Put` / `Get` / `Delete` with tombstone semantics
-- Append-only WAL with CRC32 checksums and per-write `fsync`
-- Crash recovery that truncates a torn tail instead of refusing to start
-- Concurrent-safe reads and writes
-- Unit tests plus an automated `kill -9` recovery test
+- `Put` / `Get` / `Delete`，删除使用墓碑标记
+- 只追加的 WAL，带 CRC32 校验，每次写入 `fsync`
+- 崩溃恢复：尾部残缺记录会被截断，而不是拒绝启动
+- 读写并发安全
+- 单元测试 + 自动化 `kill -9` 恢复测试
 
-## Quick start
+## 快速开始
 
-Requires Go 1.20+.
+需要 Go 1.20 及以上。
 
 ```bash
 make build
 
-./kv write  -dir data -n 1000     # prints OK after each durable write
-./kv verify -dir data -upto 1000  # reopens the store and replays the WAL
+./kv write  -dir data -n 1000     # 每条落盘后打印 OK
+./kv verify -dir data -upto 1000  # 重新打开并重放 WAL
 ./kv bench  -n 20000 -sync=false
-./kv info   -dir data             # inspect WAL integrity
+./kv info   -dir data             # 检查 WAL 完整性
 
 make test
-./crash_test.sh                   # 10 rounds of kill -9
+./crash_test.sh                   # 10 轮 kill -9
 ```
 
-## WAL record layout
+## WAL 记录格式
 
 ```
 | crc32(4) | keyLen(4) | valLen(4) | type(1) | key | value |
 ```
 
-A record is applied only if its checksum matches. A partial or corrupted
-tail is truncated, which is what real LSM engines do after a crash.
+只有校验和匹配的记录才会被应用。断电造成的残缺尾部会被截断——
+这也是工业级 LSM 引擎崩溃恢复的标准做法。
 
-## Status
+## 当前状态
 
-Week 5 of a larger build. Data currently lives in memory, protected by a
-complete WAL. Planned: SSTable flush, Bloom filters, compaction, range scans.
+项目第 5 周。数据目前全在内存，由完整的 WAL 保证持久性。
+计划中：SSTable 落盘、Bloom filter、Compaction、范围查询。
 
-## Layout
+## 目录结构
 
 ```
-wal.go        append-only log, replay, tail truncation
-memtable.go   in-memory table with tombstones
-store.go      Put/Get/Delete, WAL-first write path
-cmd/kv        CLI: write / verify / bench / info
+wal.go        只追加日志、重放、尾部截断
+memtable.go   内存表，支持墓碑
+store.go      Put/Get/Delete，WAL 优先的写路径
+cmd/kv        命令行：write / verify / bench / info
 ```
